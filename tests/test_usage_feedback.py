@@ -80,7 +80,7 @@ class UsageFeedbackTests(unittest.TestCase):
         group = usage_report(self.journal)["groups"][0]
         self.assertTrue(group["requires_review"])
         self.assertEqual((group["reported_success"], group["reported_failure"], group["corrections"]), (1, 0, 1))
-        with sqlite3.connect(self.journal) as db:
+        with contextlib.closing(sqlite3.connect(self.journal)) as db, db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM usage_results").fetchone()[0], 2)
 
     def test_stale_or_changed_result_is_rejected(self):
@@ -135,7 +135,7 @@ class UsageFeedbackTests(unittest.TestCase):
 
     def test_report_excludes_task_proof_reporter_and_path(self):
         self.result(self.begin())
-        with sqlite3.connect(self.journal) as db:
+        with contextlib.closing(sqlite3.connect(self.journal)) as db, db:
             stored = str(db.execute("SELECT document FROM usage_trials").fetchall())
             stored += str(db.execute("SELECT document FROM usage_results").fetchall())
         for text in (self.task, self.evidence.read_text(), "synthetic-reviewer", str(self.evidence)):
@@ -175,7 +175,7 @@ class UsageFeedbackTests(unittest.TestCase):
         with self.assertRaises(InvalidData):
             self.begin(journal=self.db)
         other = self.root / "unrelated.sqlite"
-        with sqlite3.connect(other) as db:
+        with contextlib.closing(sqlite3.connect(other)) as db, db:
             db.execute("CREATE TABLE unrelated (id TEXT)")
         with self.assertRaises(InvalidData):
             self.begin(journal=other)
@@ -188,7 +188,7 @@ class UsageFeedbackTests(unittest.TestCase):
 
     def test_tampered_ledger_detected(self):
         self.result(self.begin())
-        with sqlite3.connect(self.journal) as db:
+        with contextlib.closing(sqlite3.connect(self.journal)) as db, db:
             db.execute("UPDATE usage_results SET document='{}'")
         with self.assertRaises(InvalidData):
             usage_report(self.journal)
