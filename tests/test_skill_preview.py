@@ -63,7 +63,7 @@ class SkillPreviewTests(unittest.TestCase):
         return verify_skill_preview(**args)
 
     def mutate_row_and_event(self, field, value):
-        with sqlite3.connect(self.db_path) as db:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as db, db:
             db.execute(f"UPDATE knowledge SET {field}=? WHERE id=?", (value, self.row["knowledge_id"]))
             db.execute(f"UPDATE knowledge_events SET {field}=? WHERE id=? AND revision=3",
                        (value, self.row["knowledge_id"]))
@@ -134,13 +134,13 @@ class SkillPreviewTests(unittest.TestCase):
             self.export()
 
     def test_history_mismatch(self):
-        with sqlite3.connect(self.db_path) as db:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as db, db:
             db.execute("UPDATE knowledge_events SET status='pending' WHERE revision=3")
         with self.assertRaises(InvalidData):
             self.export()
 
     def test_missing_activation_reviewer(self):
-        with sqlite3.connect(self.db_path) as db:
+        with contextlib.closing(sqlite3.connect(self.db_path)) as db, db:
             db.execute("UPDATE knowledge_events SET reviewer='' WHERE revision=3")
         with self.assertRaises(InvalidData):
             self.export()
@@ -249,7 +249,7 @@ class SkillPreviewTests(unittest.TestCase):
 
     def test_unknown_database_schema_is_rejected(self):
         other = self.root / "different.sqlite"
-        with sqlite3.connect(other) as db:
+        with contextlib.closing(sqlite3.connect(other)) as db, db:
             db.execute("CREATE TABLE unrelated (id TEXT)")
         with self.assertRaises(InvalidData):
             self.export(database=other)
