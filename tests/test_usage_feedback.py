@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -193,17 +194,34 @@ class UsageFeedbackTests(unittest.TestCase):
         with self.assertRaises(InvalidData):
             usage_report(self.journal)
 
-    def test_symlink_and_git_output_rejected(self):
+    def test_git_output_rejected(self):
         repo = self.root / "repo"
         (repo / ".git").mkdir(parents=True)
         with self.assertRaises(InvalidData):
             self.begin(journal=repo / "result.sqlite")
         with self.assertRaises(InvalidData):
             self.begin(journal=self.root / ".agents" / "result.sqlite")
+
+    def test_symlink_output_rejected(self):
         link = self.root / "link"
-        link.symlink_to(self.root, target_is_directory=True)
+        try:
+            link.symlink_to(self.root, target_is_directory=True)
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (WinError 1314); real link rejection not tested")
+            raise
+        self.assertTrue(link.is_symlink())
         with self.assertRaises(InvalidData):
             self.begin(journal=link / "result.sqlite")
+
+    def test_symlink_ancestor_guard_precedes_sqlite_open(self):
+        # 実リンクの作成権限とは独立して、祖先の拒否を確認する。
+        link = self.root / "link"
+        with patch.object(Path, "is_symlink", autospec=True, side_effect=lambda p: p == link):
+            with patch("sqlite3.connect") as connect:
+                with self.assertRaises(InvalidData):
+                    self.begin(journal=link / "result.sqlite")
+                connect.assert_not_called()
 
     def test_cli_round_trip_and_private_error(self):
         task = self.root / "task.txt"
