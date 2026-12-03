@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -276,8 +277,11 @@ class SkillPreviewTests(unittest.TestCase):
         link = self.root / "link"
         try:
             link.symlink_to(self.root, target_is_directory=True)
-        except OSError:
-            self.skipTest("この環境ではリンク作成権限がない")
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (WinError 1314); real link rejection not tested")
+            raise
+        self.assertTrue(link.is_symlink())
         with self.assertRaises(InvalidData):
             self.export(destination=link / "out")
         with self.assertRaises(InvalidData):
