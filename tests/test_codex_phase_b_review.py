@@ -336,8 +336,11 @@ class CodexInstructionReviewTests(unittest.TestCase):
         link = parent / "link-skill"
         try:
             link.symlink_to(dest, target_is_directory=True)
-        except OSError:
-            self.skipTest("WindowsのSymlink権限がない")
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (WinError 1314); real link rejection not tested")
+            raise
+        self.assertTrue(link.is_symlink())
         (dest / "SKILL.md").write_text("Remote text\n", encoding="utf-8")
         with self.assertRaises(InvalidData):
             instruction_inventory(self.repo, [], surface="codex")

@@ -6,6 +6,7 @@ import copy
 import html
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -204,8 +205,13 @@ class OKFExportTests(unittest.TestCase):
     def test_reference_symlink_rejected(self):
         s,_,out,receipt=self.export();ref=next((out/'references').glob('*.json'))
         other=self.root/'other.json';other.write_bytes(ref.read_bytes());ref.unlink()
-        try:ref.symlink_to(other)
-        except OSError:self.skipTest('リンク作成権限なし')
+        try:
+            ref.symlink_to(other)
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (WinError 1314); real link rejection not tested")
+            raise
+        self.assertTrue(ref.is_symlink())
         with self.assertRaises(InvalidData):self.verify(out,s,receipt['manifest_sha256'])
         with self.assertRaises(InvalidData):inspect_directory(out)
 

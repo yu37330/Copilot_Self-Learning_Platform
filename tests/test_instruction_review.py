@@ -240,8 +240,11 @@ class InstructionReviewTests(unittest.TestCase):
         self.instructions.unlink()
         try:
             self.instructions.symlink_to(destination)
-        except OSError:
-            self.skipTest("シンボリックリンクの作成権限なし")
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (WinError 1314); real link rejection not tested")
+            raise
+        self.assertTrue(self.instructions.is_symlink())
         with self.assertRaises(InvalidData):
             instruction_inventory(self.repo, [])
 

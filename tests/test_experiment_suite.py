@@ -5,6 +5,7 @@ import contextlib
 import copy
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -166,8 +167,13 @@ class ExperimentSuiteTests(unittest.TestCase):
 
     def test_symlink_output_rejected(self):
         link = self.root / "linked"
-        try: link.symlink_to(self.root, target_is_directory=True)
-        except OSError: self.skipTest("この環境ではシンボリックリンクを作成できません")
+        try:
+            link.symlink_to(self.root, target_is_directory=True)
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (WinError 1314); real link rejection not tested")
+            raise
+        self.assertTrue(link.is_symlink())
         with self.assertRaises(InvalidData): export_experiment_suite(self.build(), link / "plans")
 
     def test_partial_write_is_cleaned(self):
