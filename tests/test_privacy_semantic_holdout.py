@@ -98,7 +98,7 @@ class PrivacyTests(unittest.TestCase):
         with self.assertRaises(InvalidData):
             self.scan(receipt)
 
-    def test_policy_validation_and_symlink_rejection(self):
+    def test_policy_validation(self):
         self.policy.write_text(json.dumps({"schema_version":"1.0","record_type":"offline-sensitive-literals",
                                           "sensitive_literals":["社内限定語", "社内限定語"]}, ensure_ascii=False), encoding="utf-8")
         with self.assertRaises(InvalidData):
@@ -108,10 +108,26 @@ class PrivacyTests(unittest.TestCase):
         loaded, sha = load_policy(self.policy)
         self.assertEqual(loaded["sensitive_literals"][0], "private")
         self.assertEqual(len(sha), 64)
+
+    def test_policy_symlink_rejection(self):
         sym = self.root / "policy-link.json"
-        sym.symlink_to(self.policy)
+        try:
+            sym.symlink_to(self.policy)
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (WinError 1314); real link rejection not tested")
+            raise
+        self.assertTrue(sym.is_symlink())
         with self.assertRaises(InvalidData):
             load_policy(sym)
+
+    def test_policy_symlink_guard_precedes_read(self):
+        # 権限に依存しない分岐検査。実リンク検査とは区別する。
+        with patch.object(Path, "is_symlink", return_value=True):
+            with patch.object(Path, "read_bytes") as read:
+                with self.assertRaises(InvalidData):
+                    load_policy(self.policy)
+                read.assert_not_called()
 
     def test_cli_exit_codes_and_no_overwrite(self):
         _, receipt = self.freeze("test@example.invalid")

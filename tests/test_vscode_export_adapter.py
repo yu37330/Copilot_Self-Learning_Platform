@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from copy import deepcopy
@@ -284,8 +285,11 @@ class VSCodeExportAdapterTests(unittest.TestCase):
         link = self.root / "linked.json"
         try:
             link.symlink_to(self.export)
-        except OSError:
-            self.skipTest("Windowsのリンク作成権限がない")
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (WinError 1314); real link rejection not tested")
+            raise
+        self.assertTrue(link.is_symlink())
         with self.assertRaises(InvalidData):
             export_import(link, self.policy, self.out)
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -129,8 +130,11 @@ class CliProcessTests(unittest.TestCase):
         entry.unlink()
         try:
             entry.symlink_to(external)
-        except OSError:
-            self.skipTest("この環境ではsymlinkを作成できない")
+        except OSError as exc:
+            if os.name == "nt" and getattr(exc, "winerror", None) == 1314:
+                self.skipTest("Windows symlink privilege unavailable (WinError 1314); real link rejection not tested")
+            raise
+        self.assertTrue(entry.is_symlink())
         with self.assertRaises(InvalidData):
             resolve_cli_command("codex", self.env, windows=True)
 
